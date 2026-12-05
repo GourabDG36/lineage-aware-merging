@@ -93,7 +93,7 @@ instant. Exit codes: 0 OK/INFO, 1 WARNING, 2 WRONG_BASE, 3 TOO_FAR.
 | `audit_hub.py` | Audit of public mergekit merges on Hugging Face (text only, no weights) |
 | `second_family.py` | Repeats the test on another model family, picking the fine-tunes automatically |
 | `stats.py` | Paired significance tests (McNemar, bootstrap interval) for any two evaluated models |
-| `tests/` | 68 tests, no GPU or downloads needed: `python -m pytest tests` |
+| `tests/` | 69 tests, no GPU or downloads needed: `python -m pytest tests` |
 | `docs/AUDIT.md`, `docs/audit_results.csv` | Audit results and the per-merge table |
 | `docs/EXPERIMENTS.md` | How we ran everything on Kaggle |
 

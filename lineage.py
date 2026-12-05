@@ -336,11 +336,26 @@ def steiner_nodes(edges, N, members):
 
 
 def choose_reference(G, edges, members, threshold):
+    """Reference = node on the tree paths joining the members that minimises the largest
+    relative distance to a member. A member at the end of those paths (a leaf) is not used
+    when another node lies between the members: as reference it would zero its own task
+    vector and keep every other one whole, which is "merge into that model", not a common
+    ancestor (seen on SmolLM2, where ft1 tied with the true ancestor Instruct)."""
     N = G.shape[1]
     cands = steiner_nodes(edges, N, members)
-    cost = {r: max(rel_from(G, m, r) for m in members) for r in cands}
-    best = min(cands, key=lambda r: (cost[r], r))
+    inside = set(cands)
+    adj = adjacency(edges, N)
+    leaves = {m for m in members if sum(v in inside for v in adj[m]) <= 1}
+    allowed = [c for c in cands if c not in leaves] or cands
+    cost = {r: max(rel_from(G, m, r) for m in members) for r in allowed}
+    best = min(allowed, key=lambda r: (cost[r], r))
     return best, cost[best], ("merge" if cost[best] <= threshold else "route"), cands
+
+
+def mean_tau_cos(G, members, r):
+    """Mean task-vector cosine over all pairs of members, measured from r (nan if a member is r)."""
+    pairs = [(a, b) for i, a in enumerate(members) for b in members[i + 1:]]
+    return float(np.mean([tau_cos(G, a, b, r) for a, b in pairs]))
 
 
 # ------------------------------------------------------------------ analysis + report
@@ -393,10 +408,10 @@ def analyse(data, cfg, out, tie=0.05, threshold=0.10):
                "candidates": " ".join(names[c] for c in cands)}
         if base is not None:
             row["max_distance_from_base"] = round(max(rel_from(G, m, base) for m in mi), 6)
-        if len(mi) == 2:
-            row["tau_cos_at_chosen"] = round(tau_cos(G, mi[0], mi[1], r), 4)
+        if len(mi) >= 2:    # mean over pairs for three or more models
+            row["tau_cos_at_chosen"] = round(mean_tau_cos(G, mi, r), 4)
             if base is not None:
-                row["tau_cos_at_base"] = round(tau_cos(G, mi[0], mi[1], base), 4)
+                row["tau_cos_at_base"] = round(mean_tau_cos(G, mi, base), 4)
         rows.append(row)
     if rows:
         fields = list(dict.fromkeys(k for row in rows for k in row))
