@@ -184,3 +184,27 @@ def test_lineage_plan_is_consistent():
     assert all(c in names and p in names for c, p in cfg["true_parent"].items())
     assert all(set(s) <= names for s in cfg["merge_sets"])
     assert cfg["conventional_reference"] in names
+
+
+def test_leaf_member_is_not_chosen_as_reference():
+    """SmolLM2 case: one sibling far from Instruct (5.7%), one almost identical to it (0.05%).
+    Measured from the far sibling, the largest distance ties with the one from Instruct, but
+    a leaf member must not be the reference: Instruct is the common ancestor."""
+    rng = np.random.default_rng(5)
+    fam = {n: {} for n in ("base", "instruct", "far", "near")}
+    for k, shp in keys():
+        B = rng.standard_t(4, shp)
+        s = np.linalg.norm(B)
+        step = lambda size: s * size * (lambda x: x / np.linalg.norm(x))(rng.standard_normal(shp))
+        I = B + step(0.06)
+        fam["base"][k], fam["instruct"][k] = B, I
+        fam["far"][k], fam["near"][k] = I + step(0.057), I + step(0.0005)
+    data = L.gram_pass({n: FakeModel(n, t) for n, t in fam.items()}, log_every=0)
+    G, names = data["G"], list(data["names"])
+    i = names.index
+    edges = [(i("base"), i("instruct")), (i("instruct"), i("far")), (i("instruct"), i("near"))]  # the recovered tree
+    members = [i("far"), i("near")]
+    r, cost, verdict, cands = L.choose_reference(G, edges, members, 0.1)
+    assert names[r] == "instruct" and verdict == "merge"
+    assert names.index("far") in cands          # still listed, just not chosen
+    assert abs(L.mean_tau_cos(G, members, r)) < 0.1 < L.mean_tau_cos(G, members, names.index("base"))
