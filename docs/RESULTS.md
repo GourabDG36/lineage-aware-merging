@@ -92,3 +92,41 @@ Score = (GSM8K + MBPP) / 2.
 | Task-vector cosine | 0.86 |
 | Coherence ratio | 0.86 |
 | Principal angles below chance | 0.63 |
+
+## Is the gain real? Paired significance tests (stats.py)
+
+Same 200 GSM8K and 200 MBPP questions for both models. p = exact McNemar test; interval = 95% bootstrap interval of the difference in (GSM8K + MBPP) / 2.
+
+| Merge (Qwen) | From Instruct | From base | Gain | 95% interval |
+|---|---|---|---|---|
+| TA sum, qwq+mbpp | 70.0 / 43.0 | 62.0 / 31.0 | +10.00 | +5.00 to +15.00 |
+| TA sum, qwq+business | 69.5 / 45.5 | 40.0 / 37.0 | +19.00 | +14.00 to +24.00 |
+| TA sum, mbpp+legal | 58.0 / 42.5 | 51.0 / 28.0 | +10.75 | +5.25 to +16.25 |
+| TA sum, business+legal | 54.5 / 37.0 | 41.0 / 26.5 | +12.00 | +6.75 to +17.50 |
+| TA sum, qwq+mbpp+business | 68.0 / 48.0 | 6.5 / 0.0 | +54.75 | +50.00 to +59.75 |
+| TIES, qwq+mbpp | 72.0 / 45.5 | 71.0 / 43.5 | +1.50 | −2.75 to +5.75 |
+| TIES, qwq+mbpp+business | 73.5 / 44.0 | 69.0 / 44.0 | +2.25 | −1.50 to +6.00 |
+
+All five Task Arithmetic gains are real (the interval is above zero). The TIES differences on Qwen are within noise.
+
+## Second model family: SmolLM2-1.7B (second_family.py)
+
+The fine-tunes were picked automatically: the most downloaded full fine-tunes of SmolLM2-1.7B-Instruct with matching weights, skipping same-name mirrors. ft1 = puettmann/SmolMaestra-1.7b-Translation, ft2 = dleemiller/Penny-1.7B, ft3 = ramankrishna10/npc-fast-1.7b, ft4 = kurcontko/mnemotree-leaf-v1.
+
+**Family tree from weights:** 5/5 parents and 5/5 edges correct, root correct. Distance from Instruct: ft1 0.057, ft2 0.0005, ft3 0.0046, ft4 0.0029. Instruct is 0.062 from the base (Qwen: 0.012).
+
+**Base Checker:** WRONG_BASE for the base config (task-vector cosine 0.82 from the base vs 0.00 from Instruct); OK for the Instruct config.
+
+**Accuracy (GSM8K / MBPP):** Instruct 41.5 / 37.0; ft1 1.0 / 10.5; ft2 39.0 / 32.0; ft3 19.5 / 29.0.
+
+| Merge | From Instruct | From base | Gain | 95% interval |
+|---|---|---|---|---|
+| TA sum, ft1+ft2 | 1.5 / 12.5 | 0.5 / 0.0 | +6.75 | +4.25 to +9.25 |
+| TA sum, ft1+ft2+ft3 | 2.5 / 26.5 | 0.0 / 0.0 | +14.50 | +11.25 to +17.76 |
+| TIES, ft1+ft2+ft3 | 30.0 / 36.5 | 27.5 / 16.0 | +11.50 | +6.75 to +16.25 |
+
+From the base, every merge is worse, and all three gaps are significant. The TA sums from the base answer almost nothing (about 13 tokens per answer). The TIES merge from the base runs to the token limit on 196 of 200 MBPP questions.
+
+Unlike Qwen, TIES is not robust here. SmolLM2's Instruct update is five times larger than Qwen's (6.2% vs 1.2% of the weights), so trimming and sign election cannot remove the repeated copy.
+
+The TA sums from Instruct are weak in absolute terms because ft1 (a translation model) has itself lost maths and coding (1.0 / 10.5), and a plain sum keeps all of its change. The base choice is still the difference between a weak model and an empty one.
