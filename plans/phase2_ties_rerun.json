@@ -1,0 +1,45 @@
+{
+  "description": "Re-run of the three Phase 2 TIES merges from Instruct whose per-question files were lost (Phase 2 backup not kept). Same settings as Phase 2 (TIES density 0.2, lam 1.0, tokenizer from the reference); greedy decoding, so the scores must equal the recorded ones: qwq+business 75.5/46.5, mbpp+legal 59.0/45.0, business+legal 60.0/37.0.",
+  "limit": 200,
+  "tasks": [
+    "gsm8k",
+    "mbpp"
+  ],
+  "models": {
+    "base": "Qwen/Qwen2.5-1.5B",
+    "instruct": "Qwen/Qwen2.5-1.5B-Instruct",
+    "qwq": "micaebe/Qwen2.5-1.5B-Instruct-QwQ",
+    "mbpp": "jahyungu/Qwen2.5-1.5B-Instruct_mbpp",
+    "business": "joyboy5656n/business-assistant-llm",
+    "legal": "Farhanabdul12/legal-qwen2.5-1.5b-finetuned"
+  },
+  "steps": [
+    {
+      "type": "merge",
+      "reference": "instruct",
+      "models": [
+        "qwq",
+        "business"
+      ],
+      "method": "ties"
+    },
+    {
+      "type": "merge",
+      "reference": "instruct",
+      "models": [
+        "mbpp",
+        "legal"
+      ],
+      "method": "ties"
+    },
+    {
+      "type": "merge",
+      "reference": "instruct",
+      "models": [
+        "business",
+        "legal"
+      ],
+      "method": "ties"
+    }
+  ]
+}
