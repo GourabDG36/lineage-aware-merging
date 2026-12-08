@@ -251,10 +251,16 @@ def check(data, parsed, gate=DEFAULT_GATE, cos_thr=DEFAULT_COS):
                           f"update is counted {counted:g} times instead of once.{shared_txt} "
                           f"Use base_model: {names[best]}.")
     else:
-        why = (f"{parsed['method']} divides the task vectors by their summed weights (normalisation), so the shared "
-               f"update is added about once" if parsed["normalize"] and parsed["kind"] in ("sum", "trim")
-               else "the weights sum to 1 or less" if parsed["kind"] in ("sum", "trim")
-               else f"the effect on {parsed['method']} was not measured")
+        if parsed["kind"] not in ("sum", "trim"):
+            why = f"the effect on {parsed['method']} was not measured"
+        elif parsed["normalize"]:
+            why = (f"{parsed['method']} divides the task vectors by their summed weights (normalisation), "
+                   f"so the shared update is added about once")
+        elif counted <= 1.05:
+            why = "the weights sum to 1 or less"
+        else:
+            why = (f"measured from {declared} the task vectors are nearly independent "
+                   f"(cosine at most {cos_thr:g}), so little is counted twice")
         rep["verdict"] = "WARNING"
         rep["message"] = (f"A closer common ancestor exists: {names[best]} (declared: {declared}). The risk is "
                           f"lower because {why}, but {names[best]} is still the better base.{shared_txt}")

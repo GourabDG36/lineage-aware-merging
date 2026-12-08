@@ -362,6 +362,18 @@ def choose_reference(G, edges, members, threshold):
     allowed = [c for c in cands if c not in leaves] or cands
     cost = {r: max(rel_from(G, m, r) for m in members) for r in allowed}
     best = min(allowed, key=lambda r: (cost[r], r))
+    # Among several close-enough nodes that are not merged models, prefer the one from which
+    # the members' task vectors share nothing (lowest mean pairwise cosine). A node above the
+    # true ancestor leaves the ancestor's update in every task vector; a node below it (e.g. a
+    # fine-tune of the ancestor that sits on the path to one member) leaves minus its own
+    # update in the others. Both raise the cosine; only the branching point gives about 0.
+    # Seen on Phi-2: Einstein-v4-phi2 (a phi-2 fine-tune) had the smaller max distance
+    # (0.0228 vs 0.0236) but cosine 0.22, against 0.03 from phi-2 itself.
+    near = [r for r in allowed if r not in members and cost[r] <= threshold]
+    if len(near) >= 2 and len(members) >= 2:
+        cos = {r: mean_tau_cos(G, members, r) for r in near}
+        low = min(cos.values())
+        best = min((r for r in near if cos[r] <= low + 0.02), key=lambda r: (cost[r], r))
     return best, cost[best], ("merge" if cost[best] <= threshold else "route"), cands
 
 
