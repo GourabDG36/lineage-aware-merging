@@ -24,7 +24,9 @@ def local_dir(model_id):
     if path.is_dir():
         return path
     from huggingface_hub import snapshot_download
-    return Path(snapshot_download(model_id, allow_patterns=WEIGHT_PATTERNS + SIDE_FILES))
+    # top folder only: some repos also keep training checkpoints in sub-folders
+    return Path(snapshot_download(model_id, allow_patterns=WEIGHT_PATTERNS + SIDE_FILES,
+                                  ignore_patterns=["*/*"]))
 
 
 class Model:

@@ -17,18 +17,28 @@ MLP_TYPES = ("gate_proj", "up_proj", "down_proj")
 CELL_TYPES = ATTN_TYPES + MLP_TYPES
 
 
+# Other names for the same roles. Phi (PhiForCausalLM): self_attn.dense is the attention
+# output, mlp.fc1 / mlp.fc2 are the MLP up / down projections (Phi has no gate). The older
+# Microsoft Phi format ("transformer.h.N.mixer...") calls the attention output out_proj
+# and fuses q, k and v into one Wqkv matrix, which has no separate counterpart and is skipped.
+TYPE_ALIASES = {"dense": "o_proj", "out_proj": "o_proj", "fc1": "up_proj", "fc2": "down_proj"}
+BLOCK_WORDS = ("layers", "h")
+
+
 def cell_of(key):
-    """('layers.12.mlp.up_proj.weight') -> (12, 'up_proj'); None for non-cell tensors."""
+    """('layers.12.mlp.up_proj.weight') -> (12, 'up_proj'); None for non-cell tensors.
+    Phi names map to the same cells: 'model.layers.3.mlp.fc1.weight' -> (3, 'up_proj')."""
     if not key.endswith(".weight"):
         return None
     parts = key.split(".")
-    if "layers" not in parts:
+    word = next((w for w in BLOCK_WORDS if w in parts), None)
+    if word is None:
         return None
     try:
-        block = int(parts[parts.index("layers") + 1])
+        block = int(parts[parts.index(word) + 1])
     except (ValueError, IndexError):
         return None
-    wtype = parts[-2]
+    wtype = TYPE_ALIASES.get(parts[-2], parts[-2])
     return (block, wtype) if wtype in CELL_TYPES else None
 
 

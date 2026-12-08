@@ -85,6 +85,9 @@ def parse_config(cfg):
     base = cfg.get("base_model")
     if isinstance(base, dict):
         base = base.get("model")
+    if isinstance(base, str) and "+" in base:
+        base, lora = base.split("+", 1)
+        notes.append(f"base_model {base} is used with LoRA {lora} applied; the check reads {base} without it")
     entries = cfg.get("models") or []
     if not entries and cfg.get("slices"):
         raise ValueError("configs with 'slices' are not supported; use a 'models' list")
@@ -102,7 +105,11 @@ def parse_config(cfg):
                 notes.append(f"no weight for {mid}; mergekit's default 1.0 assumed")
         if base is not None and mid == base:
             continue                      # mergekit lists the base among models at times
-        models.append((str(mid), w))
+        mid = str(mid)
+        if "+" in mid:                    # mergekit "model+lora": a LoRA applied on top
+            mid, lora = mid.split("+", 1)
+            notes.append(f"{mid} is used with LoRA {lora} applied; the check reads {mid} without it")
+        models.append((mid, w))
     if not models:
         raise ValueError("config lists no models to merge")
     normalize = glob.get("normalize")
@@ -197,6 +204,15 @@ def check(data, parsed, gate=DEFAULT_GATE, cos_thr=DEFAULT_COS):
         "ancestor_update_counted_times": round(counted, 3),
         "gate": gate, "notes": list(parsed["notes"]),
     }
+    if len(mi) > 2 and di is not None:   # which pairs share an update the declared base does not explain
+        rep["pair_cos_from_declared_base"] = [
+            [members[x], members[y], round(float(L.tau_cos(G, mi[x], mi[y], di)), 4)]
+            for x in range(len(mi)) for y in range(x + 1, len(mi))]
+    if best in mi:
+        rep["notes"].append(
+            f"the closest common ancestor found is one of the merged models ({names[best]}). If it is not "
+            f"really the parent of the others, their true common ancestor is missing from this check: "
+            f"add it with --candidates or --discover")
     if di is not None:
         rep["distance_from_declared_base"] = {m: round(L.rel_from(G, i, di), 4) for m, i in zip(members, mi)}
         rep["task_vector_cos_from_declared_base"] = pair_cos(di)
@@ -266,6 +282,9 @@ def render(rep):
                      + (f", from declared base {rep['task_vector_cos_from_declared_base']:.3f}"
                         if rep.get("task_vector_cos_from_declared_base") is not None else "")
                      + "  (near 1 = shared update counted again; near 0 = independent)")
+    if rep.get("pair_cos_from_declared_base"):
+        lines.append("Task-vector cosine of each pair, measured from the declared base:")
+        lines += [f"  {a}  &  {b}   {c:+.3f}" for a, b, c in rep["pair_cos_from_declared_base"]]
     if rep["verdict"] in ("WRONG_BASE", "WARNING") and rep["method_kind"] in ("sum", "trim"):
         n = rep["ancestor_update_counted_times"]
         lines.append(f"Weights sum to {rep['weights_sum']:g} (normalize: {rep['normalize']}): with the declared "

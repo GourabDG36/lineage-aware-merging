@@ -47,20 +47,33 @@ import mergecore as mc
 
 # ------------------------------------------------------------------ one pass over the weights
 
-def common_cells(models):
-    """Cell keys present with the same shape in every model (sorted block, type)."""
+def match_cells(models):
+    """Cells (block, type) present with the same shape in every model, matched by role, not
+    by key string, so two files that name a weight differently still line up (e.g. the HF
+    Phi format and the older Microsoft one). Returns (keys, skipped, per_model): keys[c] is
+    the key name in the first model, per_model[c] maps each model to its own key name."""
     names = list(models)
-    first = models[names[0]]
-    keys, skipped = [], []
-    for k in first.keys():
-        if mc.cell_of(k) is None:
-            continue
-        shapes = {n: (models[n].shape(k) if k in set(models[n].keys()) else None) for n in names}
+    maps = {}
+    for n in names:
+        m = {}
+        for k in models[n].keys():
+            c = mc.cell_of(k)
+            if c is not None and c not in m:
+                m[c] = k
+        maps[n] = m
+    keys, skipped, per_model = [], [], []
+    for c in sorted(maps[names[0]], key=lambda c: (c[0], mc.CELL_TYPES.index(c[1]))):
+        shapes = {n: (tuple(models[n].shape(maps[n][c])) if c in maps[n] else None) for n in names}
         if len(set(shapes.values())) == 1:
-            keys.append(k)
+            keys.append(maps[names[0]][c])
+            per_model.append({n: maps[n][c] for n in names})
         else:
-            skipped.append((k, shapes))
-    keys.sort(key=lambda k: (mc.cell_of(k)[0], mc.CELL_TYPES.index(mc.cell_of(k)[1])))
+            skipped.append((maps[names[0]][c], shapes))
+    return keys, skipped, per_model
+
+
+def common_cells(models):
+    keys, skipped, _ = match_cells(models)
     return keys, skipped
 
 
@@ -75,7 +88,7 @@ def excess_kurtosis(x):
 def gram_pass(models, log_every=28):
     """models: {name: object with keys()/shape()/get()}. Returns dict of arrays."""
     names = list(models)
-    keys, skipped = common_cells(models)
+    keys, skipped, per_model = match_cells(models)
     if not keys:
         raise SystemExit("no attention/MLP matrices are shared by all models")
     N, C = len(names), len(keys)
@@ -83,7 +96,7 @@ def gram_pass(models, log_every=28):
     kurt = np.zeros((C, N))
     t0 = time.time()
     for c, key in enumerate(keys):
-        X = np.stack([models[n].get(key).astype(np.float64).ravel() for n in names])
+        X = np.stack([models[n].get(per_model[c][n]).astype(np.float64).ravel() for n in names])
         G[c] = X @ X.T
         kurt[c] = [excess_kurtosis(X[i]) for i in range(N)]
         del X
