@@ -1,0 +1,20 @@
+# The published recipe of bunnycore/Phi-2-OmniMatrix (from its model card, Sep 2024),
+# copied unchanged. Used for a weight-based check of a real public merge.
+models:
+  - model: minghaowu/phi-2-OpenHermes-2.5+kingabzpro/phi-2-role-play
+    parameters:
+      weight: 1.0
+  - model: Artples/L-MChat-Small
+    parameters:
+      weight: 1.0
+  - model: l3utterfly/phi-2-layla-v1-chatml
+    parameters:
+      weight: 1.0
+  - model: parsak/phi-2-code-instruct
+    parameters:
+      weight: 1.0
+merge_method: task_arithmetic
+base_model: microsoft/phi-2
+parameters:
+    normalize: false
+dtype: float16
