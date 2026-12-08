@@ -130,3 +130,20 @@ From the base, every merge is worse, and all three gaps are significant. The TA 
 Unlike Qwen, TIES is not robust here. SmolLM2's Instruct update is five times larger than Qwen's (6.2% vs 1.2% of the weights), so trimming and sign election cannot remove the repeated copy.
 
 The TA sums from Instruct are weak in absolute terms because ft1 (a translation model) has itself lost maths and coding (1.0 / 10.5), and a plain sum keeps all of its change. The base choice is still the difference between a weak model and an empty one.
+
+## A real public merge checked from its weights: bunnycore/Phi-2-OmniMatrix
+
+The audit could not judge this merge from metadata: task_arithmetic on base microsoft/phi-2, four ingredients with weight 1 each and no normalisation, so any shared ancestor would be counted 4 times. Two ingredients have no base_model on their cards, and one ingredient has no card at all. Checked on 8 Dec 2026 with `preflight.py` and `base_checker.py` (Kaggle CPU, 15 min for the weight pass, 6 models, 192 matrices each).
+
+- **One ingredient no longer exists.** minghaowu/phi-2-OpenHermes-2.5 has been deleted from the Hub, so the published recipe can no longer be rebuilt. The check used the three that remain (`examples/phi2_omnimatrix_available.yml`).
+- **The weights fill in the missing lineage.** layla-v1-chatml (0.0059 from phi-2) and code-instruct (0.0025) are direct fine-tunes of phi-2. Their cards do not say so.
+- **The weights see that L-MChat-Small is a merge.** It sits between the two models its recipe names, phi-2-orange-v2 (0.0225) and Einstein-v4-phi2 (0.0228).
+- **Verdict: OK.** phi-2 is the right base. Measured from phi-2, the task vectors of the three ingredients are independent (pair cosines 0.077, 0.002, 0.003), so nothing is counted more than once.
+
+| Candidate base | Largest distance to an ingredient | Pair cosines of the ingredients |
+|---|---|---|
+| microsoft/phi-2 | 0.0236 | 0.077, 0.002, 0.003 |
+| Weyaxi/Einstein-v4-phi2 (a fine-tune of phi-2) | 0.0228 | 0.065, 0.078, 0.506 |
+| rhysjones/phi-2-orange-v2 | 0.0451 | 0.939, 0.940, 0.986 |
+
+**What this run fixed in the tool.** The first version chose Einstein-v4-phi2 as the "closest common ancestor", because it lies on the tree path and its largest distance is slightly smaller. Einstein is a child of phi-2, not an ancestor of the other ingredients, and the cosines show it (0.506 for the layla and code-instruct pair). The reference rule now prefers, among close nodes, the one from which the task vectors share nothing (lowest mean cosine). The Qwen and SmolLM2 results are unchanged, and a regression test was added.
