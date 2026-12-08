@@ -160,3 +160,41 @@ def test_preflight(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(preflight.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=10e9))
     assert preflight.main(["--config", str(conf)]) == 1
     assert "not enough disk space" in capsys.readouterr().out
+
+
+def test_ancestor_beats_its_own_finetune_on_the_path():
+    """Phi-2 case: E is a fine-tune of A and the parent of L; B1, B2 are other fine-tunes
+    of A. E has the smaller max distance to the members, but only A leaves the members'
+    task vectors independent, so A must be chosen."""
+    rng = np.random.default_rng(7)
+    fam = {n: {} for n in ("A", "E", "L", "B1", "B2")}
+    for k, shp in [(f"model.layers.{b}.mlp.fc1.weight", (64, 32)) for b in range(4)] + \
+                  [(f"model.layers.{b}.self_attn.dense.weight", (32, 32)) for b in range(4)]:
+        W = rng.standard_t(4, shp)
+        s = np.linalg.norm(W)
+        step = lambda size: s * size * (lambda x: x / np.linalg.norm(x))(rng.standard_normal(shp))
+        E = W + step(0.005)
+        fam["A"][k], fam["E"][k], fam["L"][k] = W, E, E + step(0.022)
+        fam["B1"][k], fam["B2"][k] = W + step(0.006), W + step(0.0025)
+    data = L.gram_pass({n: FakeModel(n, t) for n, t in fam.items()}, log_every=0)
+    G, names = data["G"], [str(n) for n in data["names"]]
+    i = names.index
+    members = [i("L"), i("B1"), i("B2")]
+    assert max(L.rel_from(G, m, i("E")) for m in members) < max(L.rel_from(G, m, i("A")) for m in members)
+    rep = bc.check(data, bc.parse_config(cfg("task_arithmetic", "A", ["L", "B1", "B2"])))
+    assert rep["closest_common_ancestor"] == "A" and rep["verdict"] == "OK"
+    rep = bc.check(data, bc.parse_config(cfg("task_arithmetic", "E", ["L", "B1", "B2"])))
+    assert rep["closest_common_ancestor"] == "A" and rep["verdict"] in ("WARNING", "WRONG_BASE")
+
+
+def test_independent_vectors_message_when_weights_sum_above_one():
+    """A closer node exists but the task vectors from the declared base are independent:
+    the warning must not claim the weights sum to 1 or less."""
+    models, _ = realistic_family(3)
+    data = L.gram_pass(models, log_every=0)
+    rep = run(data, cfg("task_arithmetic", "instruct", ["qwq", "mbpp"]), extra=["base"])
+    assert rep["verdict"] == "OK"
+    parsed = bc.parse_config(cfg("task_arithmetic", "base", ["qwq", "mbpp"]))
+    rep = bc.check(sub(data, ["qwq", "mbpp", "base", "instruct"]), parsed, cos_thr=0.99)
+    assert rep["verdict"] == "WARNING"
+    assert "sum to 1 or less" not in rep["message"] and "nearly independent" in rep["message"]
