@@ -1,0 +1,17 @@
+# bunnycore/Phi-2-OmniMatrix recipe without minghaowu/phi-2-OpenHermes-2.5, which has been
+# deleted from the Hub (checked 8 Dec 2026), so the original recipe can no longer be rebuilt.
+models:
+  - model: Artples/L-MChat-Small
+    parameters:
+      weight: 1.0
+  - model: l3utterfly/phi-2-layla-v1-chatml
+    parameters:
+      weight: 1.0
+  - model: parsak/phi-2-code-instruct
+    parameters:
+      weight: 1.0
+merge_method: task_arithmetic
+base_model: microsoft/phi-2
+parameters:
+    normalize: false
+dtype: float16
